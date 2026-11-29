@@ -9,12 +9,18 @@ completas), sem marca d'água. App Android (APK) + site responsivo.
 
 Use para baixar o seu próprio conteúdo ou conteúdo que você tem permissão para baixar.
 
+## Baixar o app
+
+Pegue o APK na página de [Releases](https://github.com/zegyylol/snupitube/releases/latest). Para a maioria dos
+celulares, use o `arm64-v8a`. Requer Android 10 ou mais novo.
+
 ## Documentação
 
 - [Arquitetura](docs/ARQUITETURA.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Fase 0: prova de conceito](docs/FASE-0.md)
 - [ADR 0001: Kotlin nativo](docs/adr/0001-kotlin-nativo.md)
+- [Como publicar uma versão](docs/LANCAMENTO.md)
 
 ## Estrutura
 

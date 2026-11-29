@@ -29,6 +29,19 @@ android {
         }
     }
 
+    buildTypes {
+        // Debug com outro ID: convive no celular com a versão publicada (assinaturas diferentes).
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+        }
+        // Release sai sem assinatura; quem assina é scripts/assinar-apks.ps1, com a chave fora do repositório.
+        // shortcut: sem R8/minify por enquanto (o youtubedl-android usa reflexão via Jackson).
+        release {
+            isMinifyEnabled = false
+        }
+    }
+
     // O youtubedl-android executa os binários direto da pasta de bibliotecas nativas.
     packaging {
         jniLibs.useLegacyPackaging = true
