@@ -15,10 +15,12 @@ data class Link(val url: String, val platform: Platform, val kind: ContentKind)
 object Links {
     /** Acha o primeiro link suportado num texto colado ou compartilhado (o TikTok manda frase + link). */
     fun find(text: String): Link? {
-        val tokens = text.trim().split(Regex("\\s+"))
-        return tokens.filter { "://" in it }.firstNotNullOfOrNull { parse(it.trim('"', '\'', '(', ')', '<', '>', ',')) }
-            ?: tokens.singleOrNull()?.let(::parse)
+        // Começa no "http": texto grudado antes do link (ex.: "veja:https://...") não pode ir junto para o yt-dlp.
+        return URL_IN_TEXT.findAll(text).firstNotNullOfOrNull { parse(it.value.trimEnd('"', '\'', ')', '>', ',', '.')) }
+            ?: text.trim().takeIf { it.isNotEmpty() && it.none(Char::isWhitespace) }?.let(::parse)
     }
+
+    private val URL_IN_TEXT = Regex("https?://\\S+", RegexOption.IGNORE_CASE)
 
     /** Reconhece um link suportado. Retorna null para links de outros sites ou lives da Twitch. */
     fun parse(raw: String): Link? {

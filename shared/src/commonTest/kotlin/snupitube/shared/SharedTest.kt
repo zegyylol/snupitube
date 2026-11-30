@@ -41,11 +41,33 @@ class LinksTest {
         assertEquals("https://vm.tiktok.com/ZM123/", Links.find(shared)?.url)
         assertEquals(Platform.YOUTUBE, Links.find("youtu.be/abc")?.platform)
         assertNull(Links.find("só texto, sem link"))
+        assertEquals("https://www.twitch.tv/videos/1", Links.find("10:0012:00https://www.twitch.tv/videos/1")?.url)
+        assertEquals("https://youtu.be/abc", Links.find("(veja: https://youtu.be/abc).")?.url)
     }
 
     @Test
     fun addsSchemeWhenMissing() {
         assertEquals("https://youtu.be/abc", Links.parse("  youtu.be/abc ")?.url)
+    }
+}
+
+class UpdatesTest {
+    @Test
+    fun comparesVersionsNumerically() {
+        assertTrue(Updates.isNewer("v0.2.0", "0.1.0"))
+        assertTrue(Updates.isNewer("v0.10.0", "0.9.3"))
+        assertTrue(Updates.isNewer("v1.0", "0.9.9"))
+        assertTrue(!Updates.isNewer("v0.2.0", "0.2.0"))
+        assertTrue(!Updates.isNewer("v0.2.0", "0.2.0-debug"))
+        assertTrue(!Updates.isNewer("v0.1.9", "0.2.0"))
+    }
+
+    @Test
+    fun picksApkForPreferredAbi() {
+        val assets = listOf("Snupitube-0.2.0-arm64-v8a.apk", "Snupitube-0.2.0-armeabi-v7a.apk", "Snupitube-0.2.0-x86_64.apk")
+        assertEquals("Snupitube-0.2.0-arm64-v8a.apk", Updates.pickApk(assets, listOf("arm64-v8a", "armeabi-v7a")))
+        assertEquals("Snupitube-0.2.0-armeabi-v7a.apk", Updates.pickApk(assets, listOf("armeabi-v7a", "armeabi")))
+        assertNull(Updates.pickApk(assets, listOf("mips")))
     }
 }
 
@@ -82,11 +104,13 @@ class YtDlpArgsTest {
     }
 
     @Test
-    fun fullVodSkipsEmbeddingButSectionKeepsIt() {
+    fun fullVodSkipsEmbeddingButSectionKeepsMetadata() {
         val full = YtDlpArgs.build(request("https://www.twitch.tv/videos/1", OutputFormat.MP4), "out")
         assertTrue("--embed-metadata" !in full && "--embed-chapters" !in full)
         val part = YtDlpArgs.build(request("https://www.twitch.tv/videos/1", OutputFormat.MP4, TimeRange(0, 60)), "out")
-        assertTrue("--embed-metadata" in part && "--embed-chapters" in part)
+        assertTrue("--embed-metadata" in part && "--embed-chapters" !in part)
+        val video = YtDlpArgs.build(request("https://youtu.be/a", OutputFormat.MP4), "out")
+        assertTrue("--embed-chapters" in video)
     }
 
     @Test
@@ -101,6 +125,56 @@ class YtDlpArgsTest {
         assertEquals(a.jobId, request("https://youtu.be/abc", OutputFormat.MP4).jobId)
         assertTrue(a.jobId != request("https://youtu.be/abc", OutputFormat.MOV).jobId)
         assertTrue(a.jobId != request("https://youtu.be/abc", OutputFormat.MP4, TimeRange(0, 10)).jobId)
+    }
+
+    @Test
+    fun qualityLimitsVideoButNotAudio() {
+        val video = YtDlpArgs.build(DownloadRequest(Links.parse("https://youtu.be/a")!!, OutputFormat.MP4, quality = Quality.P720), "o")
+        assertTrue(video.windowed(2).any { it == listOf("-S", "res:720") })
+        val best = YtDlpArgs.build(request("https://youtu.be/a", OutputFormat.MP4), "o")
+        assertTrue("-S" !in best)
+        val audio = DownloadRequest(Links.parse("https://youtu.be/a")!!, OutputFormat.MP3, quality = Quality.P480)
+        assertTrue("-S" !in YtDlpArgs.build(audio, "o"))
+        // Qualidade não muda o jobId do áudio, mas muda o do vídeo.
+        assertEquals(request("https://youtu.be/a", OutputFormat.MP3).jobId, audio.jobId)
+        assertTrue(request("https://youtu.be/a", OutputFormat.MP4).jobId !=
+            DownloadRequest(Links.parse("https://youtu.be/a")!!, OutputFormat.MP4, quality = Quality.P720).jobId)
+    }
+
+    @Test
+    fun hlsCutKeepsOnlySegmentsOfTheRange() {
+        val url = "https://cdn.example/vod/480p30/index-dvr.m3u8?token=x"
+        val playlist = "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:10\n#EXT-X-PLAYLIST-TYPE:EVENT\n" +
+            "#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-TWITCH-TOTAL-SECS:34.000\n#EXT-X-MAP:URI=\"init-0.mp4\"\n" +
+            "#EXTINF:10.000,\n0.mp4\n#EXTINF:4.000,\n1.mp4\n#EXTINF:10.000,\n2.mp4\n#EXTINF:10.000,\n3.mp4\n#EXT-X-ENDLIST\n"
+        // 10 + 4 = 14: o segundo 20 cai no segmento 2, 6 s depois do começo dele; o 30 ainda está no 3.
+        val cut = Hls.cut(playlist, url, TimeRange(20, 30))!!
+        assertEquals(6.0, cut.offsetSeconds)
+        assertEquals(10L, cut.durationSeconds)
+        assertEquals(
+            "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:10\n#EXT-X-MEDIA-SEQUENCE:2\n#EXT-X-PLAYLIST-TYPE:VOD\n" +
+                "#EXT-X-MAP:URI=\"https://cdn.example/vod/480p30/init-0.mp4\"\n" +
+                "#EXTINF:10.000,\nhttps://cdn.example/vod/480p30/2.mp4\n" +
+                "#EXTINF:10.000,\nhttps://cdn.example/vod/480p30/3.mp4\n#EXT-X-ENDLIST\n",
+            cut.playlist,
+        )
+        assertEquals(5.0, Hls.cut(playlist, url, TimeRange(5, 8))!!.offsetSeconds)
+        assertNull(Hls.cut(playlist, url, TimeRange(60, 70)))
+        assertEquals("https://cdn.example/x/1.ts", Hls.resolve(url, "/x/1.ts"))
+    }
+
+    @Test
+    fun hlsCutReplacesDownloadSections() {
+        val req = request("https://www.twitch.tv/videos/1", OutputFormat.MP4, TimeRange(600, 720))
+        assertTrue(YtDlpArgs.needsHlsCut(req))
+        val args = YtDlpArgs.build(req, "o", HlsCut("#EXTM3U\n", 0.0, 120), infoJson = "o/info.json")
+        assertTrue("--download-sections" !in args)
+        assertTrue(args.windowed(2).any { it == listOf("--downloader", "m3u8:ffmpeg") })
+        assertTrue(args.windowed(2).any { it == listOf("--downloader-args", "ffmpeg_o:-ss 0.0 -t 120") })
+        assertEquals(listOf("--load-info-json", "o/info.json"), args.takeLast(2))
+        assertTrue("--embed-chapters" !in args)
+        // YouTube continua com --download-sections.
+        assertTrue(!YtDlpArgs.needsHlsCut(request("https://youtu.be/a", OutputFormat.MP4, TimeRange(1, 2))))
     }
 
     @Test

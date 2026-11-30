@@ -23,6 +23,10 @@
    ```
 
 6. No GitHub: **Releases → Draft a new release**, escolha a tag, cole as notas e anexe os APKs.
+   (Ou com o GitHub CLI: `gh release create v<versão> --notes-file docs/releases/v<versão>.md android/build/lancamento/*.apk`.)
+
+O app avisa os usuários sozinho (ver "Atualização pelo próprio app" em [ARQUITETURA.md](ARQUITETURA.md)). Por isso:
+mantenha os nomes `Snupitube-<versão>-<abi>.apk`, **sempre aumente o `versionCode`** e assine com a mesma chave.
 
 ## A chave de assinatura
 

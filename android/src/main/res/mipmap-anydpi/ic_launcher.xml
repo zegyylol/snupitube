@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Ícone do app. A imagem da frente é android/src/main/res/drawable-nodpi/ic_launcher_foreground.png:
+  PNG 432x432 com fundo transparente; o desenho deve caber no círculo central de 264 px (o resto pode ser cortado).
+-->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ic_launcher_background" />
+    <foreground android:drawable="@drawable/ic_launcher_foreground" />
+    <monochrome android:drawable="@drawable/ic_launcher_foreground" />
+</adaptive-icon>

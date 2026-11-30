@@ -40,6 +40,14 @@ data class TimeRange(val startSeconds: Long, val endSeconds: Long) {
     }
 }
 
+/** Teto de resolução, pela menor dimensão (funciona com vídeo vertical). Sem vídeo abaixo, usa o mais próximo acima. */
+enum class Quality(val label: String, val maxRes: Int?) {
+    BEST("Melhor", null),
+    P1080("1080p", 1080),
+    P720("720p", 720),
+    P480("480p", 480),
+}
+
 enum class Warning(val message: String) {
     SLOW_REENCODE("WEBM fora do YouTube exige recodificar o vídeo: vai demorar."),
     VERY_SLOW_REENCODE("WEBM em VOD completa recodifica horas de vídeo: prefira MP4 ou MOV."),
@@ -50,11 +58,16 @@ data class DownloadRequest(
     val link: Link,
     val format: OutputFormat,
     val section: TimeRange? = null,
+    /** Ignorada nos formatos de áudio. */
+    val quality: Quality = Quality.BEST,
 ) {
     val isFullVod: Boolean get() = link.kind == ContentKind.TWITCH_VOD && section == null
 
+    private val effectiveQuality get() = if (format.isAudio) Quality.BEST else quality
+
     /** Estável: o mesmo pedido usa a mesma pasta de trabalho, e um download interrompido continua de onde parou. */
-    val jobId: String get() = "${format.extension}-${"${link.url}|$section".hashCode().toUInt().toString(16)}"
+    val jobId: String
+        get() = "${format.extension}-${"${link.url}|$section|$effectiveQuality".hashCode().toUInt().toString(16)}"
 
     fun warnings(): List<Warning> = buildList {
         if (format == OutputFormat.WEBM && link.platform != Platform.YOUTUBE) {

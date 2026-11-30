@@ -29,7 +29,7 @@ O trabalho pesado (extrair o vídeo) é do **yt-dlp**, e a conversão é do **ff
 |---|---|---|
 | `shared` | Kotlin Multiplatform (alvos JVM e Android) | Pronto |
 | `poc` | Kotlin/JVM, CLI que chama o yt-dlp do PC | Fase 0 (descartável) |
-| `android` | Kotlin + Jetpack Compose + WorkManager + youtubedl-android 0.18.1. Android 10+ (minSdk 29) | Fase 1 |
+| `android` | Kotlin + Jetpack Compose + WorkManager + youtubedl-android 0.18.1. Android 11+ (minSdk 30) | Fase 2 |
 | `server` | Kotlin + Ktor + HTML no servidor + HTMX | Fase 3 |
 | `desktop` | Compose Multiplatform Desktop | Fase 6 |
 
@@ -59,6 +59,18 @@ Regra de ouro: **remuxar** (trocar só o container) sempre que possível, e **re
 - **WEBM recodificado** é muito lento: no PC de testes, 1080p leva de 3,5x a 6x a duração do vídeo
   (trecho de VOD de 2 min → 7 min; clipe de 30 s → 3 min). VOD completa em WEBM é inviável no celular.
 
+### Onde o app salva (Fase 2)
+
+O yt-dlp baixa em `Download/Snupitube/.trabalho/<jobId>` (com `.nomedia`). No Android 11+ o app cria qualquer
+arquivo em `Download` sem pedir permissão. No fim, o resultado é **renomeado** para `Movies/Snupitube` ou
+`Music/Snupitube`: mesmo armazenamento, sem cópia. Uma VOD de 12 GB precisa de 12 GB livres, e não de 24. Nome
+repetido vira `nome (2).ext`. Se a renomeação falhar, o plano B é a cópia via MediaStore (`MediaSaver`).
+
+### Qualidade
+
+`-S res:N` limita a resolução pela **menor** dimensão, então 720p funciona também em vídeo vertical (Shorts, Reels,
+TikTok). Sem opção abaixo do limite, o yt-dlp usa a mais próxima acima.
+
 Futuro: imagens (JPG/JPEG/PNG) e carrosséis via **gallery-dl**, e GIF gerado com ffmpeg (`palettegen`).
 Por isso o app vai ter uma interface `Extractor` quando a Fase 5 chegar.
 
@@ -71,8 +83,38 @@ Por isso o app vai ter uma interface `Extractor` quando a Fase 5 chegar.
   e "só carregando". **Sem embutir metadados/capítulos** na VOD completa, porque isso regrava o arquivo inteiro
   (Fase 0: 25 min e 2x de espaço para 12 GB). Capítulos poderão ir num arquivo à parte no futuro.
   WEBM em VOD completa: aviso forte (recodificar horas de vídeo).
-- **Trecho de VOD:** `--download-sections`.
+- **Trecho de VOD** (`Hls.cut`): o `--download-sections` normal **não funciona no celular**. Para trechos, quem
+  baixa é o ffmpeg, e o ffmpeg 7.1.1 da youtubedl-android não busca no HLS fMP4 da Twitch: com `-ss` antes do
+  `-i` sai um arquivo vazio, e `-live_start_index` é ignorado porque a playlist está encerrada (começa do zero, o
+  que foi verificado comparando quadros). Solução: `yt-dlp -J` escolhe o formato, o app recorta a playlist para os
+  segmentos do trecho (endereços absolutos, durações reais do `#EXTINF`), grava num arquivo local e aponta o JSON
+  para ele (`--load-info-json`, `--enable-file-urls`, `--downloader m3u8:ffmpeg`). O ffmpeg baixa só esses
+  segmentos e faz o corte fino na saída (`-ss`/`-t` depois do `-i`, que funciona). No YouTube o
+  `--download-sections` funciona e continua sendo usado.
 - Fora do escopo por enquanto: VODs só para inscritos e lives em andamento.
+
+## Notificações
+
+- **Download concluído**: tocar abre o arquivo pelo seletor do Android ("Abrir com"), sempre perguntando o app.
+  O card do app tem o mesmo botão "Abrir". O `content://` vem do MediaScanner ao publicar o arquivo.
+- **Download falhou**: mostra o motivo real (últimas linhas do yt-dlp/ffmpeg).
+
+## Atualização pelo próprio app (`Updater`)
+
+1. Consulta `api.github.com/repos/zegyylol/snupitube/releases` ao abrir o app (no máximo a cada 6 h) e num
+   trabalho periódico do WorkManager (a cada 12 h, só com internet). Inclui pré-lançamentos e ignora rascunhos.
+2. Versão nova → aviso na tela e uma notificação por versão.
+3. "Atualizar": baixa o APK da arquitetura do celular (`Build.SUPPORTED_ABIS`, arquivo `*-<abi>.apk`), confere o
+   **SHA-256** com o `digest` que o GitHub publica para o arquivo e entrega ao `PackageInstaller`. O Android pede
+   a confirmação do usuário e só aceita a atualização se o APK tiver a **mesma assinatura** do app instalado.
+4. Na primeira vez, o Android pede para liberar "instalar apps desconhecidos" para o Snupitube.
+
+Para isso funcionar, cada Release precisa ter os APKs com o nome `Snupitube-<versão>-<abi>.apk` (o script de
+assinatura já gera assim). O APK de **debug** se compara com a versão 0.0.0, para testar o fluxo instalando a
+versão publicada. Cuidado: isso reinstala o app publicado no aparelho de testes.
+
+No F-Droid, o próprio F-Droid cuida das atualizações; quando chegarmos lá, o atualizador deve ficar desligado
+nessa variante.
 
 ## Distribuição
 

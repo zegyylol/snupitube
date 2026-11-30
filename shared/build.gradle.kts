@@ -8,7 +8,7 @@ kotlin {
     androidLibrary {
         namespace = "snupitube.shared"
         compileSdk = 37
-        minSdk = 29
+        minSdk = 30
     }
 
     sourceSets {

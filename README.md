@@ -12,7 +12,7 @@ Use para baixar o seu próprio conteúdo ou conteúdo que você tem permissão p
 ## Baixar o app
 
 Pegue o APK na página de [Releases](https://github.com/zegyylol/snupitube/releases/latest). Para a maioria dos
-celulares, use o `arm64-v8a`. Requer Android 10 ou mais novo.
+celulares, use o `arm64-v8a`. Requer Android 11 ou mais novo.
 
 ## Documentação
 
@@ -26,7 +26,7 @@ celulares, use o `arm64-v8a`. Requer Android 10 ou mais novo.
 
 ```
 shared/   regras comuns (Kotlin Multiplatform): plataformas, formatos, argumentos do yt-dlp
-android/  app Android (Jetpack Compose), Android 10 ou mais novo
+android/  app Android (Jetpack Compose), Android 11 ou mais novo
 poc/      CLI da Fase 0 para testar os comandos no PC
 docs/     arquitetura, decisões e roadmap
 ```

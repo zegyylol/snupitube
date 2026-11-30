@@ -13,6 +13,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.mutableStateOf
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     /** Texto recebido pelo menu "Compartilhar" de outro app. */
@@ -29,10 +31,23 @@ class MainActivity : ComponentActivity() {
                 .launch(Manifest.permission.POST_NOTIFICATIONS)
         }
 
+        Notifications.createChannels(this)
+        Updater.schedulePeriodicCheck(this)
+        lifecycleScope.launch { Updater.checkOnOpen(applicationContext) }
+
         setContent {
             MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
                 DownloadScreen(sharedText = sharedText.value, onSharedTextConsumed = { sharedText.value = null })
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Voltou da tela "instalar apps desconhecidos" com a permissão liberada: segue a atualização.
+        val state = Updater.state.value
+        if (state is UpdateState.NeedsPermission && packageManager.canRequestPackageInstalls()) {
+            lifecycleScope.launch { Updater.downloadAndInstall(applicationContext, state.info) }
         }
     }
 
